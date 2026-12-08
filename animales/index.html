@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es" data-game="animales">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>¿Qué animal es?</title>
+<link rel="icon" type="image/svg+xml" href="/animales-favicon.svg">
+<script>
+  // Aplica el tema guardado antes del primer render para que no parpadee de claro a oscuro.
+  try {
+    var pref = localStorage.getItem("theme");
+    var dark = pref === "dark" || (pref !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  } catch (e) {
+    document.documentElement.dataset.theme = "light";
+  }
+</script>
+</head>
+<body>
+<div id="root"></div>
+<script type="module" src="/src/games/animales/main.tsx"></script>
+</body>
+</html>

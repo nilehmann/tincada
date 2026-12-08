@@ -33,8 +33,22 @@ function copyGameData(): Plugin {
   };
 }
 
+/** La ruta del sitio en Pages: nilehmann.github.io/toponimo/. Es lo único que cambia si el repo
+ *  cambia de nombre. */
+const BASE = "/toponimo/";
+
 export default defineConfig({
-  // El sitio se publica en nilehmann.github.io/toponimo/.
-  base: "/toponimo/",
+  base: BASE,
   plugins: [copyGameData(), react(), tailwindcss()],
+  build: {
+    // Una página por juego más el selector. Cada juego tiene su propia ruta para que el link y el
+    // QR de una sala abran siempre el juego de esa sala.
+    rolldownOptions: {
+      input: {
+        selector: resolve(root, "index.html"),
+        toponimo: resolve(root, "toponimo/index.html"),
+        animales: resolve(root, "animales/index.html"),
+      },
+    },
+  },
 });

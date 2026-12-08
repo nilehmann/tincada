@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "leaflet": "^1.9.4",
+    "lucide-react": "^1.89.0",
     "mqtt": "^5.16.0",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.0",

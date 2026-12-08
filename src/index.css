@@ -20,6 +20,9 @@
   --color-miss: #a3470e;
   --color-btn: #ffffff;
   --color-btn-hover: #e8ebe7;
+  /* Los fondos de una alternativa acertada o fallada en Animales. */
+  --color-ok-bg: #dcefe6;
+  --color-miss-bg: #f6e3d6;
 }
 
 /* Las utilidades apuntan a estas variables, así que basta redefinirlas para invertir el tema. */
@@ -35,7 +38,47 @@
   --color-miss: #f0915a;
   --color-btn: #1c2521;
   --color-btn-hover: #263029;
+  --color-ok-bg: #173327;
+  --color-miss-bg: #3a2418;
   color-scheme: dark;
+}
+
+/* Cada juego tiene su página, y su <html> dice cuál es. Animales conserva la paleta y la letra
+   que tenía antes de vivir acá: redefine los mismos tokens, así que las utilidades no cambian. */
+:root[data-game="animales"] {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-ground: #f6f4ee;
+  --color-ink: #1f2a24;
+  --color-muted: #5d6b63;
+  --color-line: #dcd8cc;
+  --color-sign: #2f7d5b;
+  --color-sign-hover: #276a4d;
+  --color-post: #a9a597;
+  --color-warn: #e3a83f;
+  --color-warn-hover: #cf9631;
+  --color-warn-ink: #1f1a10;
+  --color-ok: #2f7d5b;
+  --color-miss: #b3412f;
+  --color-btn: #ffffff;
+  --color-btn-hover: #efece4;
+  --color-ok-bg: #e3f3ea;
+  --color-miss-bg: #f9e5e1;
+}
+
+:root[data-game="animales"][data-theme="dark"] {
+  --color-ground: #151a17;
+  --color-ink: #e9ede9;
+  --color-muted: #9aa7a0;
+  --color-line: #34403a;
+  --color-sign: #2f7d5b;
+  --color-sign-hover: #276a4d;
+  --color-post: #4b5551;
+  --color-ok: #6fd3a2;
+  --color-miss: #f08c78;
+  --color-btn: #1f2622;
+  --color-btn-hover: #28312c;
+  --color-ok-bg: #1d3a2c;
+  --color-miss-bg: #3d221d;
 }
 
 @layer base {

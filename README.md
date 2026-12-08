@@ -1,11 +1,30 @@
-# Topónimo
+# Topónimo y ¿Qué animal es?
 
-¿Esta localidad chilena existe o es chamullo? 15 letreros por partida, mitad reales y mitad inventados.
+Dos juegos de adivinar en el mismo sitio, cada uno en su página:
 
-Se juega solo o en grupo, cada uno en su teléfono, sin backend: los mensajes van por un broker MQTT
-público. El diseño del modo en grupo está en [`docs/multijugador.md`](docs/multijugador.md).
+- **Topónimo** (`toponimo/`): ¿esta localidad chilena existe o es chamullo? Mitad letreros reales y
+  mitad inventados.
+- **¿Qué animal es?** (`animales/`): una foto real de iNaturalist y cuatro alternativas, por región
+  o por tipo de animal, en fácil, normal o difícil.
+
+La raíz del sitio es un selector entre los dos. Cada partida dura entre 5 y 30 rondas, a elección.
+
+Los dos se juegan solo o en grupo, cada uno en su teléfono, sin backend: los mensajes van por un
+broker MQTT público. El modo en grupo es el mismo código para los dos —vive en `src/core` y cada
+juego le entrega sus reglas y sus pantallas—. El diseño está en
+[`docs/multijugador.md`](docs/multijugador.md).
 
 Aplicación React (Vite + Tailwind). Se publica en GitHub Pages desde `.github/workflows/pages.yml`.
+
+## Estructura
+
+- `src/core/`: sesión, protocolo, transportes, almacenamiento y las pantallas compartidas (inicio,
+  lobby, ajustes, jugadores, resumen). No sabe de qué juego se trata.
+- `src/games/toponimo/` y `src/games/animales/`: las reglas de cada juego (qué viaja tapado, qué
+  respuesta acierta), su sorteo, sus textos y cómo se ve una ronda.
+- `src/picker/`: el selector de la raíz.
+- `index.html`, `toponimo/index.html` y `animales/index.html`: las tres páginas, que Vite construye
+  juntas.
 
 ## Correr
 
@@ -19,7 +38,7 @@ npm run preview  # sirve dist/ como en producción
 
 Dos atajos para probar el modo en grupo sin broker:
 
-- `#banco` monta host y jugadores simulados en una sola pestaña, con casillas para tirar
+- `#banco` (por ejemplo `/toponimo/animales/#banco`) monta host y jugadores simulados en una sola pestaña, con casillas para tirar
   difusiones, respuestas o hellos y ver los reenvíos en acción.
 - `?transporte=local` cambia MQTT por un `BroadcastChannel`, que llega a otras pestañas de la
   misma máquina. Ahí la identidad va a `sessionStorage`, así que cada pestaña es un dispositivo.
@@ -30,6 +49,21 @@ Para regenerar los datos, que ya vienen versionados:
 pip install -r requirements.txt
 npm run data     # scripts/ -> data/processed/*.json
 ```
+
+## ¿Qué animal es?
+
+Viene de [animal-quiz](https://github.com/nilehmann/animal-quiz), portado de TypeScript sin
+framework a React. Los animales, su taxonomía y la elección de alternativas
+(`src/games/animales/{animals,lookalikes,taxonomy,regions,cues,quiz}.ts`) son los mismos; el README
+de ese repo explica cómo se eligen las alternativas incorrectas y cómo agregar animales.
+
+Las fotos se descargan de la [API de iNaturalist](https://api.inaturalist.org/v1/docs/) (gratis, sin
+clave), con el resumen de Wikipedia de respaldo. En grupo las busca solo el host al sortear y los
+demás reciben las direcciones, así que todos ven la misma foto. Si a alguna especie le falta foto,
+la partida queda más corta que lo pedido; con menos de 5 no se arma.
+
+Los íconos son de [Lucide](https://lucide.dev), vía `lucide-react`. La paleta y la letra de Animales
+son las que tenía antes: redefine los tokens de color bajo `<html data-game="animales">`.
 
 ## Datos reales
 
@@ -103,7 +137,12 @@ Se descarta cualquiera que esté a distancia de Levenshtein menor que 2 de algun
   `public/` junto con los contornos, desde donde la app los pide con `fetch`. Esas copias no se
   versionan. El deploy de Pages corre solo `npm ci && npm run build`, sin Python: por eso
   `data/processed/` sí se versiona.
-- `vite.config.ts` fija `base: '/toponimo/'`, la ruta del sitio en Pages. Si el repo cambia de nombre, hay que cambiarla.
+- `vite.config.ts` fija `BASE = "/toponimo/"`, la ruta del sitio en Pages. Si el repo cambia de
+  nombre, es lo único que hay que cambiar: las páginas de los juegos quedan debajo
+  (`/toponimo/toponimo/` y `/toponimo/animales/`) y el selector las enlaza en forma relativa.
 - El modo en grupo no tiene un campo de modo: jugar solo es una sala de un jugador que es su propio
   host y no se conecta a ninguna parte. Lo único que cambia es el transporte.
+- Los juegos no comparten salas: los topics, el canal local y las claves de `localStorage` llevan el
+  id del juego adelante. Lo único compartido es la identidad —el `DeviceId` y el nombre—, para no
+  pedir el nombre dos veces.
 - El tema vive en `<html data-theme>`: un script en `index.html` lo aplica antes del primer render y `useTheme` lo cicla entre sistema, claro y oscuro.

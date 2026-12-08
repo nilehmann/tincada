@@ -1,6 +1,11 @@
 Ver README.md para el método. El diseño del modo en grupo está en `docs/multijugador.md` y es la
 referencia: si el código y ese documento no coinciden, hay que arreglar uno de los dos.
 
+Hay dos juegos, Topónimo (`src/games/toponimo`) y ¿Qué animal es? (`src/games/animales`), cada uno
+en su página (`toponimo/index.html`, `animales/index.html`). Comparten todo lo de `src/core`:
+sesión, protocolo, transportes, almacenamiento y pantallas. El núcleo no puede importar nada de
+`src/games`; un juego entra solo por sus `GameRules` (TypeScript puro) y su `GameKit` (React).
+
 - Tras editar `src/`: `npm run build` (corre `tsc`, las pruebas y luego Vite). Tras editar
   `scripts/`: `npm run data && npm run build`. Las pruebas solas: `npm test`.
 - La geometría va **aparte** de `npm run data`, porque la descarga pasa de 6,5 MB a 85 MB:
@@ -19,15 +24,18 @@ referencia: si el código y ese documento no coinciden, hay que arreglar uno de 
   buscar geometría por nombre: el 39% de los nombres jugables calza con más de una entidad del
   censo. `export.py` verifica que el archivo exista y deja el id vacío si no, porque un 404 en
   medio de una ronda no tiene arreglo.
-- Los textos que ve quien juega viven en `src/copy.ts`; los componentes no llevan texto suelto.
-  Los que se completan en tiempo de ejecución son funciones, para que `tsc` vigile los parámetros.
+- Los textos que ve quien juega viven en el `copy.ts` de cada juego; los componentes no llevan texto
+  suelto. Las pantallas de `src/core/ui` los leen con `useCopy()`, tipados por `CoreCopy`; agregar
+  un texto compartido es agregarlo a `CoreCopy` y a los dos `copy.ts`. Los que se completan en tiempo
+  de ejecución son funciones, para que `tsc` vigile los parámetros.
 - Los colores son tokens de `@theme` en `src/index.css`; el tema oscuro solo redefine esas variables
-  en `:root[data-theme="dark"]`. No hace falta `dark:` en las utilidades.
+  en `:root[data-theme="dark"]`, y Animales las suyas en `:root[data-game="animales"]`. No hace
+  falta `dark:` en las utilidades.
 - Al tocar los filtros de `build_fake.py`, revisar a mano una muestra de inventados: los filtros son
   heurísticos y los fallos típicos son palabras comunes o casi copias de nombres reales.
 
-- Al revelar un nombre real, `Place.tsx` reemplaza al letrero: mapa de Leaflet, contorno, pin y
-  ficha. Pide `geo/{id}.json` al propio sitio, que el plugin de `vite.config.ts` copia a `public/`.
+- Al revelar un nombre real, `games/toponimo/Place.tsx` reemplaza al letrero: mapa de Leaflet,
+  contorno, pin y ficha. Pide `geo/{id}.json` al propio sitio, que el plugin de `vite.config.ts` copia a `public/`.
   Los tiles están en una constante al principio del archivo: el estilo estándar de OpenStreetMap,
   sin clave y sin cuenta, porque en un sitio estático cualquier clave del bundle es pública. Hay un
   solo estilo y el mapa no sigue al tema; teñirlo por CSS se descartó a propósito. Si se vuelve a
@@ -36,17 +44,26 @@ referencia: si el código y ese documento no coinciden, hay que arreglar uno de 
 
 ## Cómo está armado el modo en grupo
 
-- `game/session.ts` es un reducer puro sobre `SessionState`. Devolver el mismo estado significa
+Las rutas de esta sección son relativas a `src/core/`.
+
+- `session.ts` es un reducer puro sobre `SessionState`. Devolver el mismo estado significa
   «esto no cambia nada»: ni sube la versión ni se difunde. Toda acción que dependa del reloj recibe
   su `at`, para que el reducer no lea `Date.now()`.
 - El protocolo vive en `net/host.ts` y `net/client.ts`, TypeScript puro sin React. Ahí están los
   reenvíos y los reintentos, y por eso se prueban enteros con relojes falsos en
   `net/runtime.test.ts`. `hooks/useSession.ts` es solo el enganche a React.
+- El reducer no conoce el juego: lo único que mira de `start` es que traiga tantas rondas como dice
+  `settings.size` (entre 5 y 30). Lo que depende del juego —qué se tapa, qué acierta, qué forma es
+  válida— entra por `GameRules` en la proyección, el puntaje y la validación. Las pruebas del núcleo
+  usan el juego mínimo de `fixtures.ts`, no uno de verdad.
+- El largo viaja en `game.settings.size` y no se deduce de `rounds.length`: en el cable las rondas
+  van recortadas en `current + 1`.
 - `participants` vive en `SessionState`, no en `Game`: es quién está en la sala *ahora*, y en el
   lobby también se entra y se sale. Con la lista adentro de la partida, quien se iba del lobby
   volvía de fantasma en cada ronda.
-- `game/validate.ts` valida lo que entra de afuera: el cable y `localStorage`. Todo lo que no
-  cumple la forma se descarta entero. Un `hello` con un nombre que no es texto se guardaba en
+- `validate.ts` valida lo que entra de afuera: el cable y `localStorage`. Los validadores se arman
+  con `validators(rules)` y `wire(rules)`, porque la forma de una ronda y de una respuesta es de
+  cada juego. Todo lo que no cumple la forma se descarta entero. Un `hello` con un nombre que no es texto se guardaba en
   `players`, se persistía, y rompía la pantalla del host en cada reapertura.
 - `net/ack.ts` tiene **una sola** regla de cuándo hace falta un acuse, usada por los dos lados: el
   host arma los reenvíos con ella y el cliente decide con ella cuándo acusar. Si se separaran,
@@ -63,9 +80,14 @@ referencia: si el código y ese documento no coinciden, hay que arreglar uno de 
   lleguen, y ahí la pantalla no ofrece tablero porque no habría nada que tocar.
 - El `welcome` repite el `deviceId` que saludó. Va por el topic de todos, y quien recién llega no
   tiene otra forma de reconocer que es suyo: su `PlayerId` es lo que ese mensaje viene a entregarle.
+- Topics, canal local y claves de `localStorage` llevan `rules.id` adelante: los juegos nunca
+  comparten sala. La identidad (`DeviceId` y nombre) sí se comparte; la última sala es por juego.
+- Animales sortea en el host y le pide las fotos a iNaturalist: `build` es asíncrono y puede
+  devolver menos rondas que las pedidas, con los ajustes corregidos. Todo lo que nombre la especie
+  —científico, nombre en iNaturalist, link a la ficha— va fuera de `hide`.
 - `storage/session.ts` guarda en dos cajones, sala y solitario. No es un campo de modo —en el estado
   las dos se ven idénticas— sino lo que hace falta al reabrir para saber qué transporte levantar. Y
-  con un cajón solo, tocar «Viajar solo» borraría la única copia autoritativa de una sala en curso.
+  con un cajón solo, tocar «Jugar solo» borraría la única copia autoritativa de una sala en curso.
 - Todo lo que se lee de `localStorage` se valida antes de usarlo y nunca deja salir una excepción:
   corre durante el primer render, así que un estado a medio guardar dejaría la pantalla en blanco
   y sin nada que tocar para borrarlo.

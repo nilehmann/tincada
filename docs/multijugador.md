@@ -1,9 +1,16 @@
-# Topónimo en grupo
+# El modo en grupo
 
 Varias personas juegan la misma partida, cada una en su teléfono. Uno es el host: reparte un
-código, controla el ritmo y decide cuándo se revela cada letrero. Los demás solo responden.
+código, elige la partida, controla el ritmo y decide cuándo se revela cada ronda. Los demás solo
+responden.
 
 No hay backend. El sitio es estático y los mensajes viajan por un broker MQTT público.
+
+Todo lo que sigue vale igual para los dos juegos del sitio, Topónimo y ¿Qué animal es?. El
+protocolo, el estado y las pantallas compartidas viven en `src/core` y no saben qué hay adentro de
+una ronda: un letrero o una foto con cuatro alternativas. Cada juego le dice al núcleo lo poco que
+necesita saber en sus `GameRules` (ver [Un núcleo, varios juegos](#un-núcleo-varios-juegos)). Los
+ejemplos de este documento son de Topónimo, que fue el primero.
 
 ## Principios
 
@@ -14,7 +21,7 @@ espera; lo que ve en pantalla es siempre lo último que dijo el host.
 versión mayor. Un mensaje perdido no deja al receptor inconsistente: lo deja atrasado, y el
 siguiente snapshot lo pone al día sin reconstruir nada. Es lo que hace que reconectarse sea trivial.
 
-**Un solo modelo para jugar solo y en grupo.** El solitario es una sala de un jugador que es su
+**Un solo modelo para jugar solo y en grupo, y para los dos juegos.** El solitario es una sala de un jugador que es su
 propio host y no se conecta a ninguna parte. Mismo estado, mismo reducer, misma pantalla de
 resumen. No existe un campo que diga en qué modo estamos.
 
@@ -31,6 +38,14 @@ Un temporizador ahí no agrega nada que el grupo no vea antes.
 ## El estado
 
 ```ts
+/** Lo que define a un juego, visto desde el núcleo. Todos los tipos de abajo lo llevan. */
+interface Spec {
+  item: unknown;                       // una ronda entera: lo que se sortea y se ve al revelar
+  hidden: unknown;                     // lo que viaja de la ronda en curso antes del reveal
+  guess: string | number | boolean;    // lo que responde un jugador; se compara con ===
+  settings: { size: number };          // lo que elige el host; el largo es de todos los juegos
+}
+
 /** Identifica al dispositivo entre reconexiones. Es lo que reconoce a quien vuelve. */
 type DeviceId = string;   // uuid v4, `crypto.randomUUID()` la primera vez, nunca se regenera
 
@@ -38,21 +53,13 @@ type DeviceId = string;   // uuid v4, `crypto.randomUUID()` la primera vez, nunc
 type PlayerId = string;   // "1", "2", "3"… único solo dentro de esa sala
 
 type RoomCode = string;   // 7 caracteres: broker + secreto
-type RoundIndex = number; // 0..14
+type RoundIndex = number; // 0..settings.size - 1
 
-/** Lo que responde un jugador: true = "existe", false = "inventado". */
-type Guess = boolean;
-
-/** El contenido del letrero. Lo produce el sorteo desde game_data.json. */
-type Toponym =
-  | { name: string; real: true; comuna: string; region: string }
-  | { name: string; real: false };
-
-/** Una ronda jugada: el letrero y lo que respondió cada quien. */
-interface Round {
-  toponym: Toponym;
+/** Una ronda jugada: su contenido y lo que respondió cada quien. */
+interface Round<S> {
+  item: S["item"];
   /** Ausencia de entrada = no respondió. Escribir dos veces la misma clave es idempotente. */
-  guesses: Record<PlayerId, Guess>;
+  guesses: Record<PlayerId, S["guess"]>;
 }
 
 interface Player {
@@ -60,20 +67,22 @@ interface Player {
   name: string;
 }
 
-interface Game {
+interface Game<S> {
   /** Correlativo dentro de la sala: 1, 2, 3… */
   number: number;
-  rounds: Round[];
-  /** La ronda en pantalla. Al terminar se queda en 14: el fin lo marca `finishedAt`. */
+  /** Lo que eligió el host. `settings.size` es el largo de la partida, entre 5 y 30. */
+  settings: S["settings"];
+  rounds: Round<S>[];
+  /** La ronda en pantalla. Al terminar se queda en la última: el fin lo marca `finishedAt`. */
   current: RoundIndex;
   /** Si la ronda `current` ya fue revelada por el host. */
   revealed: boolean;
-  /** epoch ms al cerrarse las 15 rondas; null mientras se juega. */
+  /** epoch ms al cerrarse la última ronda; null mientras se juega. */
   finishedAt: number | null;
 }
 
 /** Lo que el host persiste y difunde. Única fuente de verdad. */
-interface SessionState {
+interface SessionState<S> {
   /** Monotónica. Se descarta cualquier snapshot con versión menor a la ya aplicada. */
   version: number;
   code: RoomCode;
@@ -82,28 +91,36 @@ interface SessionState {
   /** Quiénes están en la sala ahora. Crece al entrar, se achica con `bye`. */
   participants: PlayerId[];
   /** La partida en curso, o la recién cerrada mientras se muestra el resumen. */
-  game: Game | null;
+  game: Game<S> | null;
   /** Partidas cerradas, en orden. */
-  history: Game[];
+  history: Game<S>[];
   /** Qué dispositivo es qué jugador. Es lo que reconoce a quien vuelve. */
   devices: Record<DeviceId, PlayerId>;
   createdAt: number;
 }
 
-/** Lo que el cliente ve de una ronda. El letrero se destapa recién al revelar. */
-interface PublicRound {
-  /** Solo el nombre hasta que el host revela; ahí llega el letrero entero. */
-  toponym: { name: string } | Toponym;
-  guesses: Record<PlayerId, Guess>;
+/** Lo que el cliente ve de una ronda. La ronda en curso viaja tapada hasta el reveal. */
+interface PublicRound<S> {
+  item: S["hidden"] | S["item"];
+  guesses: Record<PlayerId, S["guess"]>;
 }
 
 /** La partida como viaja: sin las rondas que todavía no se juegan. */
-type PublicGame = Omit<Game, "rounds"> & { rounds: PublicRound[] };
+type PublicGame<S> = Omit<Game<S>, "rounds"> & { rounds: PublicRound<S>[] };
 
 /** Lo que se difunde. */
-type Snapshot =
-  Omit<SessionState, "history" | "devices" | "game"> & { game: PublicGame | null };
+type Snapshot<S> =
+  Omit<SessionState<S>, "history" | "devices" | "game"> & { game: PublicGame<S> | null };
 ```
+
+En Topónimo `item` es el letrero —nombre, si es real, comuna, región y el id de su contorno—,
+`hidden` es el nombre solo, `guess` es `true` para «existe» y `false` para «chamullo», y los ajustes
+no tienen nada más que el largo. En Animales `item` es la pregunta entera y `guess` el índice de la
+alternativa elegida; los detalles están en [¿Qué animal es?](#qué-animal-es).
+
+Que una ronda pública traiga la forma tapada o la destapada no lo dice un campo: lo dice su
+índice, igual que en la proyección. Las rondas anteriores a `current` ya se revelaron, y `current`
+solo si `revealed`. `revealedItem(game, i)` es lo único que hace esa cuenta.
 
 El host persiste más de lo que manda, por dos razones distintas.
 
@@ -112,9 +129,13 @@ mapa que reconoce a quien vuelve: los dos son asunto del host. Dejarlos fuera de
 difusión chica, y con ella barata la redundancia de mandar el estado entero en cada cambio.
 
 La otra es no repartir el resultado por adelantado. `rounds` se recorta en `current + 1`, así que
-las rondas que faltan no viajan, y de la ronda en curso va el nombre del letrero sin su `real` hasta
-que el host revela. Eso es lo que importaba: sin el recorte, el estado que llega a cada teléfono
-trae la respuesta de las quince rondas antes de jugarlas.
+las rondas que faltan no viajan, y de la ronda en curso va solo lo que devuelve `GameRules.hide`
+hasta que el host revela: el nombre del letrero sin su `real`, la foto sin la especie. Eso es lo que
+importaba: sin el recorte, el estado que llega a cada teléfono trae la respuesta de todas las rondas
+antes de jugarlas.
+
+Por el mismo recorte el largo de la partida viaja aparte, en `settings.size`: en el teléfono de un
+jugador `rounds.length` dice cuántas rondas van, no cuántas hay.
 
 Las `guesses` sí viajan siempre, también antes del reveal. Es lo que permite que un cliente vea su
 propia elección marcada después de refrescar, y al host armar la lista de quién respondió. El precio
@@ -123,7 +144,8 @@ segundos, sobre algo que se destapa igual, y en la misma categoría de lo ya asu
 trampeable».
 
 Esto **no** hace el juego menos trampeable: `game_data.json` sigue estando entero en cada teléfono y
-quien quiera buscar el letrero que tiene al frente puede hacerlo.
+quien quiera buscar el letrero que tiene al frente puede hacerlo; y una foto se puede buscar por
+imagen.
 
 El snapshot sigue siendo absoluto: es una proyección del estado, no un delta. Aplicarlo dos veces no
 cambia nada y llegar atrasado se arregla con el siguiente.
@@ -133,7 +155,7 @@ cambia nada y llegar atrasado se arregla con el siguiente.
 Son sobre el estado del host. `PublicGame` es una proyección y no los cumple: sus rondas llegan
 recortadas.
 
-- `game.rounds.length === 15`.
+- `5 <= game.settings.size <= 30`, entero, y `game.rounds.length === game.settings.size`.
 - `participants` contiene a `hostId`, y todos están en `players`.
 - Toda clave de `guesses` está en `players`.
 - `version` solo crece, y solo la mueve el host.
@@ -170,8 +192,9 @@ Revelado → Resumen → Respondiendo.
 ### Puntaje
 
 Se deriva sobre las rondas reveladas, las únicas donde el cliente tiene con qué compararse: un
-acierto es `round.guesses[playerId] === round.toponym.real`. El marcador de la partida es sobre 15
-para todos, incluido quien llegó tarde; las rondas que no le tocaron cuentan como no acertadas.
+acierto es `GameRules.isCorrect(item, guess)` —en Topónimo `guess === toponym.real`, en Animales
+`guess === question.answer`—. El marcador de la partida es sobre `settings.size` para todos,
+incluido quien llegó tarde; las rondas que no le tocaron cuentan como no acertadas.
 
 Se calcula sobre quienes aparecen en las `guesses` de la partida, no sobre `participants`: ese
 conjunto se achica cuando alguien manda `bye`, e irse no debería borrar un puntaje ya jugado.
@@ -185,7 +208,7 @@ sesión se puede calcular después sin cambiar el estado. La UI hoy muestra solo
 type ClientMessage =
   /** El único mensaje que lleva el DeviceId. */
   | { t: "hello"; deviceId: DeviceId; name: string }
-  | { t: "answer"; playerId: PlayerId; gameNumber: number; round: RoundIndex; guess: Guess }
+  | { t: "answer"; playerId: PlayerId; gameNumber: number; round: RoundIndex; guess: S["guess"] }
   | { t: "ack"; playerId: PlayerId; version: number }
   | { t: "bye"; playerId: PlayerId };
 
@@ -242,9 +265,10 @@ type HostMessage =
 
 ### Una ronda
 
-1. El host muestra el letrero. Todos están en la misma versión.
-2. Un jugador toca **Existe** o **Inventado**. La UI marca su elección de inmediato; manda
-   `answer`.
+1. El host muestra la ronda —un letrero, o una foto con sus cuatro alternativas—. Todos están en
+   la misma versión.
+2. Un jugador toca **Existe** o **Chamullo**, o una de las alternativas. La UI marca su elección de
+   inmediato; manda `answer`.
 3. El host la registra, sube la versión y difunde. El cliente se encuentra en las `guesses` de la
    ronda y la elección queda marcada. Si el `answer` se perdió, el snapshot vuelve sin ella y los
    botones se deseleccionan solos: se ve en la pantalla y se responde de nuevo.
@@ -370,12 +394,18 @@ nunca descarga la librería.
 ### Mapeo a MQTT
 
 ```
-toponimo/{code}/host        host -> todos      snapshots y welcome
-toponimo/{code}/c/{id}      host -> uno        reenvíos dirigidos
-toponimo/{code}/in          clientes -> host   hello, answer, ack, bye
+{juego}/{code}/host        host -> todos      snapshots y welcome
+{juego}/{code}/c/{id}      host -> uno        reenvíos dirigidos
+{juego}/{code}/in          clientes -> host   hello, answer, ack, bye
 ```
 
-Los clientes se suscriben a `/host` y a su propio `/c/{id}`; el host, a `/in`.
+`{juego}` es `GameRules.id`: `toponimo` o `animales`. Los clientes se suscriben a `/host` y a su
+propio `/c/{id}`; el host, a `/in`. Los dos juegos comparten la lista de brokers, y el prefijo es lo
+que impide que se crucen aunque llegaran a sortear el mismo código. Lo mismo vale para el canal de
+`?transporte=local`, que se llama `{juego}/{code}`.
+
+Un transporte que recibe de un topic público valida cada mensaje antes de entregarlo, y cómo es una
+respuesta o un snapshot válido depende del juego: lo arma `wire(rules)` desde las `GameRules`.
 
 El `welcome` va por `/host` aunque sea la respuesta a una persona: `/c/{id}` no sirve, porque para
 suscribirse ahí hay que saber el `PlayerId` que ese mismo mensaje viene a entregar. Cada cliente
@@ -429,15 +459,18 @@ invitárselo, pero existir siempre es lo que permite que no haya ningún campo d
 
 | Quién | Qué guarda |
 |---|---|
-| Host | `SessionState` completo, en dos cajones: la sala y el solitario. Es la única copia autoritativa. |
+| Host | `SessionState` completo, en dos cajones por juego: la sala y el solitario. Es la única copia autoritativa. Además, los últimos ajustes que eligió, para ofrecérselos en la partida siguiente. |
 | Jugador | Solo su identidad. Nada de la partida. |
+
+Las claves llevan el juego adelante —`toponimo:sala`, `animales:solo`, `animales:ajustes`—, así que
+un juego nunca lee lo del otro.
 
 Que sean dos cajones y no uno no es un campo de modo en el estado —ahí no hay ninguno— sino lo que
 hace falta al reabrir para saber qué transporte levantar y si hay a quién mostrarle el código: en
 el estado una sala recién creada y una partida en solitario se ven idénticas, con un solo jugador
 que es su propio host.
 
-Y sobre todo, con un solo cajón tocar «Viajar solo» borraría la única copia autoritativa de una sala
+Y sobre todo, con un solo cajón tocar «Jugar solo» borraría la única copia autoritativa de una sala
 en curso, que es lo mismo que perderla: el botón está justo debajo del de retomarla.
 
 ```ts
@@ -447,6 +480,10 @@ interface Identity {
   lastRoomCode: RoomCode | null;
 }
 ```
+
+El `DeviceId` y el nombre son de la persona y se comparten entre juegos (`identidad`), para no
+pedirle el nombre dos veces. `lastRoomCode` es de cada juego (`{juego}:ultima-sala`): un código de
+Topónimo no lleva a ninguna sala de Animales.
 
 `lastRoomCode` es lo que le deja volver: al reabrir, el inicio le ofrece esa sala y entra con el
 mismo `DeviceId` y el mismo nombre, que es lo que el host reconoce. Salir a mano sí la olvida —
@@ -469,10 +506,19 @@ del diseño ya asume.
 | Pantalla | Host | Jugador |
 |---|---|---|
 | Inicio | Jugar solo · Crear sala · Entrar con código | |
-| Lobby | Código, QR, link, lista de jugadores, **Empezar** | Lista de jugadores, espera |
-| Respondiendo | Letrero, sus botones, la lista con quién respondió, **Revelar** | Letrero, sus botones |
+| Lobby | Código, QR, link, lista de jugadores, ajustes, **Empezar** | Lista de jugadores, espera |
+| Respondiendo | La ronda, sus botones, la lista con quién respondió, **Revelar** | La ronda, sus botones |
 | Revelado | Resultado, quién respondió qué, *"4 de 5 al día"*, **Siguiente** | Resultado y quién cayó |
-| Resumen | Marcador, las 15 rondas, **Jugar otra ruta** | Marcador y las 15 rondas |
+| Resumen | Marcador, todas las rondas, ajustes, **Jugar otra** | Marcador y todas las rondas |
+
+Los ajustes son el largo —entre 5 y 30 rondas, con un deslizador y botones de más y menos— y lo que
+cada juego agregue: Animales pide además categoría y dificultad. Están en el lobby y otra vez en el
+resumen, porque se eligen por partida. Jugando solo también se pasa por el lobby: sin invitación ni
+lista de jugadores, es solo la pantalla de elegir la partida.
+
+Sortear puede tardar —Animales le pide las fotos a iNaturalist—, así que el botón de empezar queda
+ocupado mientras tanto y, si el sorteo falla, el error aparece debajo. Nada de eso viaja: el
+`start` se aplica y se difunde recién con las rondas listas.
 
 El host también juega: está en `players` y su respuesta cuenta.
 
@@ -491,39 +537,104 @@ participante"*.
 Las pantallas se deciden mirando el estado — cuántos participantes hay, si la ronda está revelada —
 y no una bandera de modo que haya que arrastrar por las props.
 
+## Un núcleo, varios juegos
+
+El núcleo pide a cada juego dos cosas, en dos capas:
+
+```ts
+/** TypeScript puro. Lo usan el reducer, el protocolo y la validación. */
+interface GameRules<S extends Spec> {
+  id: string;                                    // prefijo de topics, canal y localStorage
+  hide(item: S["item"]): S["hidden"];            // lo que viaja antes del reveal
+  isCorrect(item: S["item"], guess: S["guess"]): boolean;
+  isItem(v: unknown): v is S["item"];            // validan lo que llega de afuera
+  isHidden(v: unknown): v is S["hidden"];
+  isGuess(v: unknown): v is S["guess"];
+  isSettings(v: unknown): v is S["settings"];   // solo lo propio; el largo lo valida el núcleo
+  defaultSettings: S["settings"];
+}
+
+/** Lo de React: cómo se carga, se sortea y se ve. */
+interface GameKit<S extends Spec, D> {
+  rules: GameRules<S>;
+  copy: CoreCopy;                                // los textos de las pantallas compartidas
+  load(): Promise<D>;                            // lo que hace falta para sortear
+  build(data: D, settings): Promise<{ settings; items }>;   // solo en el host
+  Round: Component;                              // la ronda: lo que se muestra y sus botones
+  SummaryRow: Component;                         // una fila del resumen
+  Settings?: Component;                          // los ajustes además del largo
+}
+```
+
+El reducer no recibe las reglas: lo único que mira del contenido es que `start` traiga tantas rondas
+como dice `settings.size`. Las reglas entran en la proyección (`hide`), en el puntaje (`isCorrect`) y
+en todo lo que valida. Por eso `session.ts`, `host.ts`, `client.ts` y los transportes se prueban con
+un juego mínimo de pruebas (`core/fixtures.ts`) y no con ninguno de verdad.
+
+`build` puede devolver menos rondas que las pedidas —a Animales le puede faltar foto para alguna
+especie, y «Granja y mascotas» tiene 15 animales—. Devuelve los ajustes con el largo real, y es ese
+el que viaja.
+
+Los textos van por contexto: cada juego escribe su `copy.ts` con sus propias palabras —en Topónimo
+una sala es una caravana y el host es el guía; en Animales son sala y anfitrión— y las pantallas
+compartidas los leen con `useCopy()`. Los errores del protocolo viajan sin texto (`RoomError`) y los
+cuenta cada juego.
+
+## ¿Qué animal es?
+
+```ts
+interface HiddenQuestion {
+  photo: { url: string; fallbackUrl: string; attribution: string };
+  options: string[];        // cuatro nombres
+}
+
+interface Question extends HiddenQuestion {
+  answer: number;           // el índice de la correcta
+  scientific: string;
+  fact: string;             // «Ave · Vive en Sudamérica»
+  inat: string | null;      // el nombre en iNaturalist, si es otro
+  source: { url: string; name: string };   // la ficha de la especie
+}
+
+type Guess = number;        // 0..3
+interface Settings { size: number; category: string; difficulty: "facil" | "normal" | "dificil" }
+```
+
+Las fotos las busca el host al sortear, contra la API de iNaturalist, y lo que difunde son sus
+direcciones. Todos ven la misma foto, y quien no es host no le habla a iNaturalist: solo descarga
+las imágenes.
+
+Antes del reveal viajan la foto, su autor y las cuatro alternativas. Ni la respuesta ni nada que
+nombre la especie: el nombre científico, el nombre en iNaturalist y el link a la ficha —que lleva el
+id del taxón— llegan con el reveal, y la ficha se muestra recién ahí.
+
+Una pregunta con menos de cuatro alternativas no se sortea: los demás teléfonos la descartarían por
+no cumplir la forma, y con ella el snapshot entero.
+
 ## Estructura
 
-Sobre lo que ya existe. En negrita lo que se agrega.
-
 ```
+index.html               el selector de juego
+toponimo/index.html      animales/index.html     una página por juego
 src/
-  App.tsx          main.tsx   index.css
-  Game.tsx         pasa a leer la sesión en vez de su propio estado
-  game/
-    types.ts       se le suman Player, Game, SessionState, Identity
-    toponyms.ts    hoy rounds.ts
-    session.ts     **reducer, acciones y selectores derivados**
-    fixtures.ts    **letreros deterministas para las pruebas**
-  net/             **todo nuevo**
-    transport.ts   la interfaz y los tipos de mensaje
-    host.ts        **la autoridad: aplica, difunde, acusa y reenvía**
-    client.ts      **manda y espera; solo recuerda la última versión que aplicó**
-    ack.ts         **la regla de cuándo hace falta un acuse, una sola para los dos lados**
-    retry.ts       **las esperas de 2, 4 y 8 segundos**
-    open.ts        **qué transporte le toca a cada modo**
-    mqtt.ts        null.ts   loopback.ts   broadcast.ts
-    brokers.ts     **la lista fija y los topics**
-    code.ts        generación y validación del código
-  storage/         **todo nuevo**
-    session.ts     persistencia del host
-    identity.ts    persistencia del jugador
-  hooks/
-    useGameData.ts useTheme.ts
-    useSession.ts  **une reducer, transporte y persistencia**
-  components/      Sign, Choices, Reveal, Ticks, Summary, ThemeToggle, ui
-                   **Home, Lobby, Players, Connection, Qr**
-  dev/
-    Harness.tsx    **el banco de loopback, en `#banco`**
+  index.css              los tokens de color; Animales redefine los suyos bajo data-game
+  picker/                el selector
+  core/
+    types.ts  rules.ts   Spec, Game, SessionState…; GameRules y el largo permitido
+    session.ts           reducer, proyección y selectores derivados
+    validate.ts          validadores armados desde las GameRules
+    fixtures.ts          un juego mínimo para las pruebas del núcleo
+    kit.ts  copy.ts      GameKit y CoreCopy
+    net/                 transport, host, client, ack, retry, open, mqtt, null, loopback,
+                         broadcast, brokers, code
+    storage/             session (cajones del host), identity, settings, local, memory
+    hooks/               useSession, useTheme
+    ui/                  App, Game, Home, Lobby, Setup, Players, Ticks, Summary, Next,
+                         Connection, Qr, ThemeToggle
+    dev/Harness.tsx      el banco de loopback, en `#banco`
+  games/
+    toponimo/            reglas, sorteo, copy, Round, Sign, Place, Choices…
+    animales/            reglas, sorteo, copy, Round, Settings, datos y api de iNaturalist
 ```
 
 El protocolo vive en `net/host.ts` y `net/client.ts`, que son TypeScript puro: no conocen React y
@@ -531,18 +642,15 @@ se prueban enteros —reenvíos y reintentos incluidos— con relojes falsos. `u
 enganche: elige el transporte, persiste y expone el estado a la pantalla. Es lo que deja probar
 que un reveal perdido se recupera sin montar un componente.
 
-Hay dos renombres en lo que ya existe. `game/rounds.ts` pasa a `toponyms.ts`, y el `Round` de hoy
-—nombre, si es real, comuna y región— pasa a llamarse `Toponym`, porque acá `Round` es otra cosa:
-el letrero más lo que respondió cada quien. `ROUNDS = 15` se queda donde está.
-
-El reducer de `session.ts` es una función pura sobre `SessionState`: no conoce el transporte ni
-React, y es el mismo en los dos modos.
+El reducer de `session.ts` es una función pura sobre `SessionState`: no conoce el transporte, ni
+React, ni el juego, y es el mismo en los dos modos.
 
 ## Límites conocidos
 
 **El juego es trampeable.** `game_data.json` se descarga entero en cada teléfono con las listas de
-nombres reales e inventados. Cualquiera puede buscar el letrero que tiene al frente. No hay defensa
-posible mientras los datos sean un archivo estático público, así que no se intenta ninguna.
+nombres reales e inventados. Cualquiera puede buscar el letrero que tiene al frente. En Animales la
+foto se puede buscar por imagen, y cuando viene de Wikipedia su dirección suele llevar el nombre de
+la especie. No hay defensa posible mientras los datos sean públicos, así que no se intenta ninguna.
 
 **Las respuestas de la ronda en curso se ven antes del reveal.** Viajan en cada snapshot, que es lo
 que permite refrescar y recuperar la propia. La interfaz no las muestra hasta que el host revela,
@@ -553,10 +661,10 @@ igual.
 otro, o por el host: nada va firmado y el host no tiene cómo verificar el `playerId` que viene en un
 `answer`. Es un juego entre conocidos.
 
-**Todo viaja en claro por un broker ajeno.** Quien se suscriba a `toponimo/#` en el broker que le
+**Todo viaja en claro por un broker ajeno.** Quien se suscriba a `toponimo/#` o a `animales/#` en el broker que le
 tocó a la sala ve los nombres, las respuestas y los letreros de todas las partidas en curso, sin
 tener que adivinar ningún código. Los seis caracteres de secreto sirven para que nadie caiga en tu
-sala por accidente, no para esconder lo que pasa adentro. Es un juego de adivinar letreros y no hay
+sala por accidente, no para esconder lo que pasa adentro. Son juegos de adivinar letreros y animales, y no hay
 nada ahí que valga la pena proteger, así que no se intenta.
 
 **Los brokers públicos no dan garantías.** Son servicios de prueba: pueden caerse, limitar tasa o
@@ -575,7 +683,7 @@ juego no lo llena; una sala que viviera mucho más que eso, sí. No se poda porq
 que decidir cuántas partidas vale la pena perder, y todavía no hay nada que las use.
 
 **Alrededor de ocho jugadores.** No por el protocolo, que es una estrella y manda pocos KB, sino
-porque más gente en una mesa deja de ser un juego de adivinar letreros.
+porque más gente en una mesa deja de ser un juego de adivinar entre amigos.
 
 **El host es un punto único.** Si se va, la partida espera. Es una decisión, no un descuido: elegir
 un host nuevo traería una elección, detección de ausencia y el caso de que el viejo vuelva y haya

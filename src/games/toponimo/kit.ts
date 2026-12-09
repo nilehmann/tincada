@@ -8,7 +8,7 @@ import type { GameData, Toponimo } from "./types";
 
 /** Carga `game_data.json` desde los assets del sitio. */
 async function load(): Promise<GameData> {
-  const res = await fetch(`${import.meta.env.BASE_URL}game_data.json`);
+  const res = await fetch("../game_data.json");
   if (!res.ok) throw new Error(COPY.errors.http(res.status));
   return (await res.json()) as GameData;
 }

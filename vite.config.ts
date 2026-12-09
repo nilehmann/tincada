@@ -33,12 +33,10 @@ function copyGameData(): Plugin {
   };
 }
 
-/** La ruta del sitio en Pages: nilehmann.github.io/tincada/. Es lo único que cambia si el repo
- *  cambia de nombre. */
-const BASE = "/tincada/";
-
 export default defineConfig({
-  base: BASE,
+  // Rutas relativas, para que el sitio funcione bajo cualquier nombre de repo. Por lo mismo, la
+  // app pide sus archivos relativos a la página: cada juego está un nivel bajo la raíz.
+  base: "./",
   plugins: [copyGameData(), react(), tailwindcss()],
   build: {
     // Una página por juego más el selector. Cada juego tiene su propia ruta para que el link y el

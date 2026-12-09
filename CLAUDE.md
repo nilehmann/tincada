@@ -25,6 +25,8 @@ sesión, protocolo, transportes, almacenamiento y pantallas. El núcleo no puede
   buscar geometría por nombre: el 39% de los nombres jugables calza con más de una entidad del
   censo. `export.py` verifica que el archivo exista y deja el id vacío si no, porque un 404 en
   medio de una ronda no tiene arreglo.
+- El sitio no sabe en qué ruta vive (`base: "./"`): nada de `BASE_URL` ni rutas absolutas. Cada
+  juego está un nivel bajo la raíz y pide sus archivos con `../` (`../game_data.json`).
 - Los textos que ve quien juega viven en el `copy.ts` de cada juego; los componentes no llevan texto
   suelto. Las pantallas de `src/core/ui` los leen con `useCopy()`, tipados por `CoreCopy`; agregar
   un texto compartido es agregarlo a `CoreCopy` y a los dos `copy.ts`. Los que se completan en tiempo

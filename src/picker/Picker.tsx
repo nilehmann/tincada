@@ -22,7 +22,7 @@ export function Picker() {
         {GAMES.map((game) => (
           <li key={game.href}>
             <a
-              href={`${import.meta.env.BASE_URL}${game.href}`}
+              href={game.href}
               className="block rounded-lg border-2 border-line bg-btn px-5 py-4 hover:bg-btn-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-warn"
             >
               <span className="block text-xl font-extrabold">{game.name}</span>

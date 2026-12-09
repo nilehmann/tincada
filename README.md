@@ -27,12 +27,11 @@ Para probar el modo en grupo sin otro teléfono:
 
 - `?transporte=local` cambia el broker MQTT por un `BroadcastChannel`, así que dos pestañas de la
   misma máquina juegan en la misma sala. Cada pestaña cuenta como un dispositivo distinto.
-- `#banco` (por ejemplo `/tincada/animales/#banco`) monta el host y jugadores simulados en una sola
+- `#banco` (por ejemplo `animales/#banco`) monta el host y jugadores simulados en una sola
   pestaña, con casillas para perder mensajes y ver los reenvíos.
 
-Cada push a `main` publica el sitio en GitHub Pages (`.github/workflows/pages.yml`). La ruta del
-sitio está en `BASE`, en `vite.config.ts`: si el repo cambia de nombre, es lo único que hay que
-cambiar.
+Cada push a `main` publica el sitio en GitHub Pages (`.github/workflows/pages.yml`). Todas las
+rutas del sitio son relativas, así que funciona con cualquier nombre de repo.
 
 ## Cómo está armado
 

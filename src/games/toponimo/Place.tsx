@@ -80,7 +80,7 @@ export function Place({ geo, name, comuna, region }: PlaceProps) {
     const controller = new AbortController();
     setPlace(null);
     setFailed(false);
-    fetch(`${import.meta.env.BASE_URL}geo/${geo}.json`, { signal: controller.signal })
+    fetch(`../geo/${geo}.json`, { signal: controller.signal })
       .then((res) => {
         if (!res.ok) throw new Error(COPY.errors.http(res.status));
         return res.json() as Promise<Feature>;

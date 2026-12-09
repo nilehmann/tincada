@@ -18,8 +18,8 @@ function copyGameData(): Plugin {
       mkdirSync(resolve(root, "public/geo"), { recursive: true });
       copyFileSync(resolve(from, "game_data.json"), resolve(root, "public/game_data.json"));
 
-      // Solo los contornos que una partida puede llegar a pedir: `geo/` guarda las 12.089
-      // entidades del censo y el juego sortea entre 3.943. El resto engordaría el sitio
+      // Solo los contornos que una partida puede llegar a pedir: `geo/` guarda todas las
+      // entidades del censo y el juego sortea entre una tercera parte. El resto engordaría el sitio
       // publicado sin que nadie los pida nunca.
       const data = JSON.parse(readFileSync(resolve(from, "game_data.json"), "utf8")) as {
         R: Record<string, [string, number, number, string][]>;
@@ -33,9 +33,9 @@ function copyGameData(): Plugin {
   };
 }
 
-/** La ruta del sitio en Pages: nilehmann.github.io/toponimo/. Es lo único que cambia si el repo
+/** La ruta del sitio en Pages: nilehmann.github.io/tincada/. Es lo único que cambia si el repo
  *  cambia de nombre. */
-const BASE = "/toponimo/";
+const BASE = "/tincada/";
 
 export default defineConfig({
   base: BASE,

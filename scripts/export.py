@@ -1,4 +1,4 @@
-"""Genera data/processed/game_data.json, el formato compacto que se incrusta en el HTML."""
+"""Genera data/processed/game_data.json, el formato compacto que la app pide al cargar."""
 import json
 import re
 from typing import Any, Optional

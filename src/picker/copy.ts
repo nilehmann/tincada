@@ -1,6 +1,6 @@
 /** Los textos del selector de juego. */
 export const COPY = {
-  title: "¿A qué jugamos?",
+  title: "Tincada",
   pitch: "Dos juegos de adivinar, para jugar solo o en grupo, cada uno en su teléfono.",
   together:
     "Para jugar en grupo, alguien arma la sala dentro del juego y los demás entran con el código.",

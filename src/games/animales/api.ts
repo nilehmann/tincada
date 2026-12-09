@@ -6,7 +6,7 @@
 import type { Animal } from "./animals";
 
 const INAT = "https://api.inaturalist.org/v1";
-const CACHE_KEY = "animal-quiz:taxon-ids:v1";
+const CACHE_KEY = "animales:taxones";
 const PHOTOS_PER_TAXON = 6;
 
 export interface AnimalPhoto {

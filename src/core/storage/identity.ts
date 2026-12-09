@@ -7,9 +7,6 @@ import { readJson, remove, scopeForTesting, writeJson } from "./local";
  *  un código de Topónimo no lleva a nada en Animales. */
 const SHARED = "identidad";
 const lastRoomKey = (game: string) => `${game}:ultima-sala`;
-/** Donde la guardaba Topónimo cuando era el único juego. Se lee una vez para no sortearle un
- *  DeviceId nuevo a quien ya jugaba: el host lo reconoce por ese id. */
-const LEGACY = "toponimo:identity";
 
 const scope = () => scopeForTesting(isLocal());
 
@@ -35,16 +32,6 @@ function isShared(value: unknown): value is Shared {
 function loadShared(): Shared {
   const stored = readJson<unknown>(SHARED, scope());
   if (isShared(stored)) return { deviceId: stored.deviceId, name: stored.name };
-
-  const legacy = readJson<unknown>(LEGACY, scope());
-  if (isShared(legacy)) {
-    const shared = { deviceId: legacy.deviceId, name: legacy.name };
-    writeJson(SHARED, shared, scope());
-    const last = (legacy as { lastRoomCode?: unknown }).lastRoomCode;
-    if (typeof last === "string") writeJson(lastRoomKey("toponimo"), last, scope());
-    remove(LEGACY, scope());
-    return shared;
-  }
 
   const shared = { deviceId: newDeviceId(), name: "" };
   writeJson(SHARED, shared, scope());

@@ -71,16 +71,6 @@ describe("identidad compartida entre juegos", () => {
     expect(b.lastRoomCode).toBeNull();
     expect(loadFor("uno").lastRoomCode).toBe("2345678");
   });
-
-  it("adopta la identidad que guardaba Topónimo cuando era el único juego", () => {
-    localStorage.setItem(
-      "toponimo:identity",
-      JSON.stringify({ deviceId: "viejo", name: "Nico", lastRoomCode: "2345678" }),
-    );
-    expect(loadFor("animales")).toEqual({ deviceId: "viejo", name: "Nico", lastRoomCode: null });
-    expect(loadFor("toponimo").lastRoomCode).toBe("2345678");
-    expect(localStorage.getItem("toponimo:identity")).toBeNull();
-  });
 });
 
 describe("ajustes", () => {

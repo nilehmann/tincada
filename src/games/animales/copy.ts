@@ -16,6 +16,7 @@ export const COPY = {
     openFailed: "No se pudo abrir la sala.",
     backHome: "Volver al inicio",
     leave: "Salir",
+    allGames: "Todos los juegos",
     credits:
       "Fotos de iNaturalist, con respaldo de Wikipedia. Cada foto muestra a su autor y su licencia.",
     askingWhoAmI: "Preguntándole al anfitrión quién eres…",

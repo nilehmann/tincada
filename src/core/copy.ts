@@ -13,6 +13,8 @@ export interface CoreCopy {
     openFailed: string;
     backHome: string;
     leave: string;
+    /** El link al selector de juegos, en la pantalla de inicio de cada juego. */
+    allGames: string;
     credits: string;
     /** Mientras el host no dice quién es esta persona. */
     askingWhoAmI: string;

@@ -17,6 +17,7 @@ export const COPY = {
     openFailed: "No se pudo armar la caravana.",
     backHome: "Volver al inicio",
     leave: "Salir",
+    allGames: "Todos los juegos",
     credits:
       "Localidades, aldeas y pueblos reales tomados de la cartografía del Censo 2017 (INE). Los " +
       "nombres inventados se generaron a partir de esos mismos nombres y se verificó que no " +

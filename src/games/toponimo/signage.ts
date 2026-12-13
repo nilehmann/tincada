@@ -3,16 +3,8 @@ export type Arrow = "left" | "up-left" | "up" | "up-right" | "right";
 
 export const ARROWS: readonly Arrow[] = ["left", "up-left", "up", "up-right", "right"];
 
-/** Una de cada cuatro. Si saliera siempre, la distancia dejaría de verse y pasaría a ser decorado. */
-export const KM_ODDS = 1 / 4;
-
-/** Lo más lejos que marca un letrero. Pasado eso ya no se indica un pueblo sino una ciudad. */
-export const KM_MAX = 199;
-
 export interface Signage {
   arrow: Arrow;
-  /** Kilómetros hasta el lugar, o null si este letrero no los marca. */
-  km: number | null;
 }
 
 /** FNV-1a de 32 bits. */
@@ -45,8 +37,5 @@ function pick<T>(items: ArrayLike<T>, r: number): T {
  *  letrero, y un mismo nombre se ve igual cada vez que vuelve. Tampoco mira si es real. */
 export function signage(name: string): Signage {
   const next = stream(hash(name));
-  const arrow = pick(ARROWS, next());
-  if (next() >= KM_ODDS) return { arrow, km: null };
-  // Al cuadrado para que abunden los números chicos: los letreros de pueblo suelen estar cerca.
-  return { arrow, km: 2 + Math.floor(next() ** 2 * (KM_MAX - 1)) };
+  return { arrow: pick(ARROWS, next()) };
 }
